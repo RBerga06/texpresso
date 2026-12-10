@@ -40,7 +40,7 @@ re2c:
 
 test-utfmapping:
 	mkdir -p build
-	gcc -g -o build/test_utf_mapping test/test_utf_mapping.c
+	zig cc -g -o build/test_utf_mapping test/test_utf_mapping.c
 	build/test_utf_mapping &> test/test_utf_mapping.output
 	git diff --exit-code test/test_utf_mapping.output
 
@@ -54,9 +54,9 @@ config:
 	mkdir -p build/objects
 # LDCC: some Linux distribution build mupdf with C++ dependencies,
 	echo >Makefile.config "CFLAGS=-O2 -ggdb -I. -fPIC"
-	echo >>Makefile.config 'CC=gcc $$(CFLAGS)'
-	echo >>Makefile.config 'LDCC=g++ $$(CFLAGS)'
-	echo >>Makefile.config "LIBS=-lmupdf -lm `CC=gcc ./mupdf-config.sh` -lz -ljpeg -lharfbuzz -lfreetype -lSDL2"
+	echo >>Makefile.config 'CC=zig cc $$(CFLAGS)'
+	echo >>Makefile.config 'LDCC=zig c++ $$(CFLAGS)'
+	echo >>Makefile.config "LIBS=-lmupdf -lm `CC=\"zig cc\" ./mupdf-config.sh` -lz -ljpeg -lharfbuzz -lfreetype -lSDL2"
 endif
 
 ifeq ($(UNAME), Darwin)
@@ -65,9 +65,9 @@ BREW_ICU4C=$(shell brew --prefix icu4c)
 config:
 	mkdir -p build/objects
 	echo >Makefile.config "CFLAGS=-O2 -ggdb -I. -fPIC -I$(BREW)/include"
-	echo >>Makefile.config 'CC=gcc $$(CFLAGS)'
-	echo >>Makefile.config 'LDCC=g++ $$(CFLAGS)'
-	echo >>Makefile.config "LIBS=-L$(BREW)/lib -lmupdf -lm `CC=gcc ./mupdf-config.sh -L$(BREW)/lib` -lz -ljpeg -lharfbuzz -lfreetype -lSDL2"
+	echo >>Makefile.config 'CC=zig cc $$(CFLAGS)'
+	echo >>Makefile.config 'LDCC=zig c++ $$(CFLAGS)'
+	echo >>Makefile.config "LIBS=-L$(BREW)/lib -lmupdf -lm `CC=\"zig cc\" ./mupdf-config.sh -L$(BREW)/lib` -lz -ljpeg -lharfbuzz -lfreetype -lSDL2"
 endif
 
 texpresso-xetex:
