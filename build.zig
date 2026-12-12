@@ -2,7 +2,7 @@ const std = @import("std");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
-    const optimize = b.standardOptimizeOption(.{});
+    const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .fast });
 
     const common = b.addLibrary(.{
         .name = "common",
@@ -14,7 +14,7 @@ pub fn build(b: *std.Build) void {
         .files = &.{ "utils.c", "tectonic_provider.c", "texlive_provider.c" },
     });
     common.root_module.addIncludePath(b.path("src/include"));
-    b.installArtifact(common);
+    //b.installArtifact(common);
 
     const dvi = b.addLibrary(.{
         .name = "mydvi",
@@ -34,7 +34,7 @@ pub fn build(b: *std.Build) void {
     dvi.root_module.linkSystemLibrary("freetype2", .{ .needed = true });
     dvi.root_module.linkSystemLibrary("mupdf", .{ .needed = true });
     dvi.root_module.linkSystemLibrary("mupdf-third", .{ .needed = true });
-    b.installArtifact(dvi);
+    //b.installArtifact(dvi);
 
     const frontend = b.addExecutable(.{
         .name = "texpresso",
@@ -74,7 +74,6 @@ pub fn build(b: *std.Build) void {
     frontend.root_module.linkLibrary(dvi);
     frontend.root_module.linkSystemLibrary("z", .{ .needed = true });
     frontend.root_module.linkSystemLibrary("SDL2", .{ .needed = true });
-    b.installArtifact(frontend);
 
     const dpx = b.addLibrary(.{
         .name = "mydpx",
@@ -162,7 +161,7 @@ pub fn build(b: *std.Build) void {
     });
     dpx.root_module.addIncludePath(b.path("src/engine/include"));
     dpx.root_module.linkSystemLibrary("png", .{ .needed = true });
-    b.installArtifact(dpx);
+    //b.installArtifact(dpx);
 
     const engine = b.addExecutable(.{
         .name = "texpresso-xetex",
@@ -238,7 +237,86 @@ pub fn build(b: *std.Build) void {
         },
         else => {},
     }
-    b.installArtifact(engine);
+
+    // Build the macOS app bundle
+    switch (target.result.os.tag) {
+        .macos => {
+            const i = b.getInstallStep();
+
+            // Executables
+            const install_frontend = b.addInstallArtifact(frontend, .{ .dest_sub_path = "TeXpresso.app/Contents/MacOS/texpresso" });
+            const symlink_frontend = b.addSystemCommand(&.{ "ln", "-sf", install_frontend.dest_sub_path.?, "texpresso" });
+            symlink_frontend.setCwd(b.graph.path(.deployed_bin, ""));
+            symlink_frontend.step.dependOn(&install_frontend.step);
+            i.dependOn(&symlink_frontend.step);
+
+            const install_engine = b.addInstallArtifact(engine, .{ .dest_sub_path = "TeXpresso.app/Contents/MacOS/texpresso-xetex" });
+            const symlink_engine = b.addSystemCommand(&.{ "ln", "-sf", install_engine.dest_sub_path.?, "texpresso-xetex" });
+            symlink_engine.setCwd(b.graph.path(.deployed_bin, ""));
+            symlink_engine.step.dependOn(&install_engine.step);
+            i.dependOn(&symlink_engine.step);
+
+            // app icon
+            const create_iconset = b.addWriteFiles();
+            inline for (.{ 16, 32, 64, 128, 256, 512 }) |size| {
+                inline for (.{ false, true }) |double| {
+                    const size_txt = std.fmt.comptimePrint("{}", .{if (double) size * 2 else size});
+                    const cmd = b.addSystemCommand(&.{ "rsvg-convert", "-w", size_txt, "-h", size_txt });
+                    cmd.addFileArg2(b.path("doc/texpresso_logo_v3.svg"), .{});
+                    cmd.addArg("-o");
+                    const out = cmd.addOutputFileArg2("icon.png", .{});
+                    _ = create_iconset.addCopyFile(
+                        out,
+                        "icon.iconset/" ++ std.fmt.comptimePrint(if (double) "icon_{0}x{0}@2x.png" else "icon_{0}x{0}.png", .{size}),
+                    );
+                }
+            }
+            const iconutil = b.addSystemCommand(&.{ "iconutil", "-c", "icns" });
+            iconutil.addDirectoryArg2(create_iconset.getDirectory().path(b, "icon.iconset"), .{});
+            iconutil.addArg("-o");
+            const icon = iconutil.addOutputFileArg2("icon.icns", .{});
+            i.dependOn(&b.addInstallFileWithDir(icon, .bin, "TeXpresso.app/Contents/Resources/AppIcon.icns").step);
+
+            // Info.plist
+            const write_info_plist = b.addWriteFile("Info.plist",
+                \\<?xml version="1.0" encoding="UTF-8"?>
+                \\<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+                \\<plist version="1.0">
+                \\<dict>
+                \\    <key>CFBundleExecutable</key>
+                \\    <string>texpresso</string>
+                \\    <key>CFBundleIdentifier</key>
+                \\    <string>net.texpresso.texpresso</string>
+                \\    <key>CFBundleName</key>
+                \\    <string>TeXpresso</string>
+                \\    <key>CFBundleDisplayName</key>
+                \\    <string>TeXpresso</string>
+                \\    <key>CFBundleIconFile</key>
+                \\    <string>AppIcon</string>
+                \\    <key>CFBundlePackageType</key>
+                \\    <string>APPL</string>
+                \\    <key>CFBundleShortVersionString</key>
+                \\    <string>1.0</string>
+                \\    <key>CFBundleVersion</key>
+                \\    <string>1.0</string>
+                \\    <key>LSMinimumSystemVersion</key>
+                \\    <string>10.13</string>
+                \\    <key>NSHighResolutionCapable</key>
+                \\    <true/>
+                \\</dict>
+                \\</plist>
+            );
+            i.dependOn(&b.addInstallFileWithDir(
+                write_info_plist.getDirectory().path(b, "Info.plist"),
+                .bin,
+                "TeXpresso.app/Contents/Info.plist",
+            ).step);
+        },
+        else => {
+            b.installArtifact(frontend);
+            b.installArtifact(engine);
+        },
+    }
 
     const run = b.addRunArtifact(frontend);
     run.addPassthruArgs();
