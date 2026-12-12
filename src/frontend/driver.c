@@ -29,6 +29,7 @@
 #include "driver.h"
 
 #ifdef __APPLE__
+#include <mach-o/dyld.h>
 #include <sys/syslimits.h>
 #else
 #include <linux/limits.h>

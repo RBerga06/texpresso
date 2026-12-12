@@ -8,7 +8,7 @@ DIR_OBJECTS=$(foreach OBJ,$(OBJECTS),$(DIR)/$(OBJ))
 all: $(DIR)/libcommon.a
 
 $(DIR)/libcommon.a: $(DIR_OBJECTS)
-	ar cr $@ $^
+	zig ar cr $@ $^
 
 $(DIR)/%.o: %.c | $(DIR)
 	$(CC) -I../include -c -o $@ $<
