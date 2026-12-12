@@ -3,6 +3,7 @@ share
 driver/proxy
 .gdb_history
 .cache
+.zig-cache
 *.log
 *.dSYM
 *.so
