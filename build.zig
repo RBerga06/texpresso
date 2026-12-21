@@ -1,6 +1,6 @@
 const std = @import("std");
 
-pub fn build(b: *std.Build) void {
+pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .fast });
 
@@ -31,7 +31,6 @@ pub fn build(b: *std.Build) void {
         },
     });
     dvi.root_module.addIncludePath(b.path("src/include"));
-    dvi.root_module.linkSystemLibrary("freetype2", .{ .needed = true });
     dvi.root_module.linkSystemLibrary("mupdf", .{ .needed = true });
     dvi.root_module.linkSystemLibrary("mupdf-third", .{ .needed = true });
     //b.installArtifact(dvi);
@@ -72,8 +71,6 @@ pub fn build(b: *std.Build) void {
     frontend.root_module.addIncludePath(b.path("src/include/"));
     frontend.root_module.linkLibrary(common);
     frontend.root_module.linkLibrary(dvi);
-    frontend.root_module.linkSystemLibrary("z", .{ .needed = true });
-    frontend.root_module.linkSystemLibrary("SDL2", .{ .needed = true });
 
     const dpx = b.addLibrary(.{
         .name = "mydpx",
@@ -160,7 +157,6 @@ pub fn build(b: *std.Build) void {
         },
     });
     dpx.root_module.addIncludePath(b.path("src/engine/include"));
-    dpx.root_module.linkSystemLibrary("png", .{ .needed = true });
     //b.installArtifact(dpx);
 
     const engine = b.addExecutable(.{
@@ -220,12 +216,8 @@ pub fn build(b: *std.Build) void {
     engine.root_module.addIncludePath(b.path("src/include"));
     engine.root_module.linkLibrary(common);
     engine.root_module.linkLibrary(dpx);
-    engine.root_module.linkSystemLibrary("z", .{ .needed = true });
     engine.root_module.linkSystemLibrary("icu-uc", .{ .needed = true });
-    engine.root_module.linkSystemLibrary("harfbuzz", .{ .needed = true });
-    engine.root_module.linkSystemLibrary("freetype2", .{ .needed = true });
     engine.root_module.linkSystemLibrary("graphite2", .{ .needed = true });
-    engine.root_module.linkSystemLibrary("png", .{ .needed = true });
     switch (target.result.os.tag) {
         .macos => {
             engine.root_module.addCMacro("XETEX_MAC", "");
@@ -238,7 +230,71 @@ pub fn build(b: *std.Build) void {
         else => {},
     }
 
+    // Link system libraries if available, or build them from source
+
+    if (b.systemIntegrationOption("zlib", .{})) {
+        frontend.root_module.linkSystemLibrary("z", .{});
+        engine.root_module.linkSystemLibrary("z", .{});
+    } else {
+        const zlib_dep = try b.dependencyLazy("zlib", .{
+            .target = target,
+            .optimize = optimize,
+        });
+        const zlib = zlib_dep.artifact("z");
+        frontend.root_module.linkLibrary(zlib);
+        engine.root_module.linkLibrary(zlib);
+    }
+
+    if (b.systemIntegrationOption("libpng", .{})) {
+        dpx.root_module.linkSystemLibrary("png", .{});
+        engine.root_module.linkSystemLibrary("png", .{});
+    } else {
+        const libpng_dep = try b.dependencyLazy("libpng", .{
+            .target = target,
+            .optimize = optimize,
+        });
+        const libpng = libpng_dep.artifact("png");
+        dpx.root_module.linkLibrary(libpng);
+        engine.root_module.linkLibrary(libpng);
+    }
+
+    if (b.systemIntegrationOption("freetype", .{})) {
+        dvi.root_module.linkSystemLibrary("freetype2", .{});
+        engine.root_module.linkSystemLibrary("freetype2", .{});
+    } else {
+        const freetype_dep = try b.dependencyLazy("freetype", .{
+            .target = target,
+            .optimize = optimize,
+        });
+        const freetype = freetype_dep.artifact("freetype");
+        dvi.root_module.linkLibrary(freetype);
+        engine.root_module.linkLibrary(freetype);
+    }
+
+    if (b.systemIntegrationOption("harfbuzz", .{})) {
+        engine.root_module.linkSystemLibrary("harfbuzz", .{});
+    } else {
+        const harfbuzz_dep = try b.dependencyLazy("harfbuzz", .{
+            .target = target,
+            .optimize = optimize,
+            .graphite = true,
+            .coretext = target.result.os.tag == .macos,
+        });
+        engine.root_module.linkLibrary(harfbuzz_dep.artifact("harfbuzz"));
+    }
+
+    if (b.systemIntegrationOption("SDL2", .{})) {
+        frontend.root_module.linkSystemLibrary("SDL2", .{});
+    } else {
+        const sdl2_dep = try b.dependencyLazy("SDL", .{
+            .target = target,
+            .optimize = optimize,
+        });
+        frontend.root_module.linkLibrary(sdl2_dep.artifact("SDL2"));
+    }
+
     // Build the macOS app bundle
+
     switch (target.result.os.tag) {
         .macos => {
             const i = b.getInstallStep();
