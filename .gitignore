@@ -16,3 +16,5 @@ Makefile.config
 test/*.xdv
 test/*.fmt
 test/test_utf_mapping
+zig-out/
+zig-pkg/
