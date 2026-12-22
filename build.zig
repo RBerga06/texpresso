@@ -217,7 +217,6 @@ pub fn build(b: *std.Build) !void {
     engine.root_module.linkLibrary(common);
     engine.root_module.linkLibrary(dpx);
     engine.root_module.linkSystemLibrary("icu-uc", .{ .needed = true });
-    engine.root_module.linkSystemLibrary("graphite2", .{ .needed = true });
     switch (target.result.os.tag) {
         .macos => {
             engine.root_module.addCMacro("XETEX_MAC", "");
@@ -277,10 +276,21 @@ pub fn build(b: *std.Build) !void {
         const harfbuzz_dep = try b.dependencyLazy("harfbuzz", .{
             .target = target,
             .optimize = optimize,
-            .graphite = true,
+            .graphite = .static,
             .coretext = target.result.os.tag == .macos,
         });
         engine.root_module.linkLibrary(harfbuzz_dep.artifact("harfbuzz"));
+    }
+
+    if (b.systemIntegrationOption("graphite2", .{})) {
+        engine.root_module.linkSystemLibrary("graphite2", .{});
+    } else {
+        const graphite_dep = try b.dependencyLazy("graphite", .{
+            .target = target,
+            .optimize = optimize,
+            .linkage = .static,
+        });
+        engine.root_module.linkLibrary(graphite_dep.artifact("graphite2"));
     }
 
     if (b.systemIntegrationOption("SDL2", .{})) {
